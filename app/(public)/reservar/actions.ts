@@ -134,6 +134,57 @@ function getClinicTime(
   return `${hour}:${minute}`;
 }
 
+function isRestrictedPublicSlot(
+  slot: Date,
+  requestedDate: string,
+  timezone: string,
+  now: Date
+): boolean {
+  const currentClinicDate = getClinicDate(
+    now,
+    timezone
+  );
+
+  const currentClinicTime = getClinicTime(
+    now,
+    timezone
+  );
+
+  // Antes de las 7 PM no existe restricción.
+  if (currentClinicTime < "19:00") {
+    return false;
+  }
+
+  // Calculamos el día siguiente según la fecha de la clínica.
+  const [year, month, day] =
+    currentClinicDate.split("-").map(Number);
+
+  const tomorrow = new Date(
+    Date.UTC(year, month - 1, day + 1)
+  );
+
+  const tomorrowDate = [
+    tomorrow.getUTCFullYear(),
+    String(tomorrow.getUTCMonth() + 1).padStart(2, "0"),
+    String(tomorrow.getUTCDate()).padStart(2, "0"),
+  ].join("-");
+
+  // Solo restringimos las citas del día siguiente.
+  if (requestedDate !== tomorrowDate) {
+    return false;
+  }
+
+  const slotTime = getClinicTime(
+    slot,
+    timezone
+  );
+
+  // Bloqueamos las 9, 10 y 11 AM.
+  return (
+    slotTime >= "09:00" &&
+    slotTime <= "11:00"
+  );
+}
 /* =========================================================
    AVAILABILITY
 ========================================================= */
@@ -345,13 +396,28 @@ export async function getAvailableSlotsAction({
      */
     const now = new Date();
 
-    const slots = availableSlots
-      .filter(
-        (slot) => slot > now
+const slots = availableSlots
+  .filter((slot) => {
+    // Nunca mostrar horarios pasados.
+    if (slot <= now) {
+      return false;
+    }
+
+    // Restricción exclusiva para reservas públicas.
+    if (
+      isRestrictedPublicSlot(
+        slot,
+        date,
+        timezone,
+        now
       )
-      .map(
-        (slot) => slot.toISOString()
-      );
+    ) {
+      return false;
+    }
+
+    return true;
+  })
+  .map((slot) => slot.toISOString());
 
     return {
       success: true,
