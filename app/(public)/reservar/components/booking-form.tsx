@@ -1,6 +1,6 @@
+
 "use client";
 
-import { format } from "date-fns";
 import { useState, useTransition } from "react";
 
 import {
@@ -26,158 +26,128 @@ export function BookingForm({
   slot,
   onSuccess,
 }: Props) {
-  const [pending, startTransition] =
-    useTransition();
+  const [pending, startTransition] = useTransition();
 
-  const [error, setError] =
-    useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const [fieldErrors, setFieldErrors] =
-    useState<
-      Record<string, string>
-    >({});
+  const [fieldErrors, setFieldErrors] = useState<
+    Record<string, string>
+  >({});
+
+  const [pendingValues, setPendingValues] =
+    useState<PublicAppointmentFormValues | null>(null);
 
   function handleSubmit(
     event: React.FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
 
-    const form =
-      event.currentTarget;
+    const formData = new FormData(event.currentTarget);
 
-    const formData =
-      new FormData(form);
+    const values: PublicAppointmentFormValues = {
+      ownerName: String(
+        formData.get("ownerName") ?? ""
+      ).trim(),
+
+      phone: String(
+        formData.get("phone") ?? ""
+      ).trim(),
+
+      email:
+        String(formData.get("email") ?? "").trim() ||
+        undefined,
+
+      petName: String(
+        formData.get("petName") ?? ""
+      ).trim(),
+
+      petSpecies: String(
+        formData.get("petSpecies") ?? ""
+      ).trim(),
+
+      petAge:
+        String(formData.get("petAge") ?? "").trim() ||
+        undefined,
+
+      notes: String(
+        formData.get("notes") ?? ""
+      ).trim(),
+
+      serviceId: service.id,
+
+      startAt: slot.toISOString(),
+    };
+
+    setError(null);
+    setFieldErrors({});
+    setPendingValues(values);
+  }
+
+  function confirmBooking() {
+    if (!pendingValues) return;
 
     setError(null);
     setFieldErrors({});
 
-    const values: PublicAppointmentFormValues =
-      {
-        ownerName:
-          String(
-            formData.get(
-              "ownerName"
-            ) ?? ""
-          ).trim(),
+    startTransition(async () => {
+      const result = await createPublicAppointment(
+        pendingValues
+      );
 
-        phone:
-          String(
-            formData.get(
-              "phone"
-            ) ?? ""
-          ).trim(),
+      if (!result.success) {
+        if ("errors" in result && result.errors) {
+          const errors: Record<string, string> = {};
 
-        email:
-          String(
-            formData.get("email") ?? ""
-          ).trim() || undefined,
-
-        petName:
-          String(
-            formData.get(
-              "petName"
-            ) ?? ""
-          ).trim(),
-
-          petSpecies:
-          String(
-            formData.get(
-              "petSpecies"
-            ) ?? ""
-          ).trim(),
-          petAge:
-          String(
-            formData.get(
-              "petAge"
-            ) ?? ""
-          ).trim() || undefined,
-
-        notes:
-          String(
-            formData.get(
-              "notes"
-            ) ?? ""
-          ).trim(),
-
-        serviceId:
-          service.id,
-
-        startAt:
-          slot.toISOString(),
-      };
-
-    startTransition(
-      async () => {
-        const result =
-          await createPublicAppointment(
-            values
-          );
-
-        if (!result.success) {
-          if (
-            "errors" in result &&
+          for (const [field, messages] of Object.entries(
             result.errors
-          ) {
-            const errors: Record<
-              string,
-              string
-            > = {};
-
-            for (const [
-              field,
-              messages,
-            ] of Object.entries(
-              result.errors
-            )) {
-              if (
-                Array.isArray(
-                  messages
-                ) &&
-                messages.length > 0
-              ) {
-                errors[field] =
-                  String(
-                    messages[0]
-                  );
-              }
+          )) {
+            if (
+              Array.isArray(messages) &&
+              messages.length > 0
+            ) {
+              errors[field] = String(messages[0]);
             }
-
-            setFieldErrors(
-              errors
-            );
-
-            setError(
-              "Revisa los datos marcados en el formulario."
-            );
-
-            return;
           }
 
+          setFieldErrors(errors);
+
           setError(
-            result.message ??
-              "No fue posible reservar la cita."
+            "Revisa los datos marcados en el formulario."
           );
 
           return;
         }
 
-        onSuccess?.(values.petName);
+        setError(
+          result.message ??
+            "No fue posible reservar la cita."
+        );
+
+        return;
       }
-    );
+
+      onSuccess?.(pendingValues.petName);
+    });
   }
 
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-8 rounded-xl border bg-card p-6"
+      className="relative space-y-8 rounded-xl border bg-card p-6"
     >
+      {/* TITULO */}
+
       <div className="space-y-1">
         <h2 className="text-lg font-semibold text-pink-400">
-          Completa tus datos
+          {pendingValues
+            ? "Confirma tus datos"
+            : "Completa tus datos"}
         </h2>
       </div>
 
-      {error && (
+      {/* ERRORES GENERALES */}
+
+      {error && !pendingValues && (
         <div
           role="alert"
           className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
@@ -186,181 +156,300 @@ export function BookingForm({
         </div>
       )}
 
-      <div className="space-y-4">
-        <div className="grid gap-2">
-          <Label htmlFor="ownerName">
-            Nombre del propietario
-          </Label>
+      {/* PASO 1: FORMULARIO */}
 
-          <Input
-            id="ownerName"
-            name="ownerName"
-            placeholder="Tu nombre"
-            autoComplete="name"
-            required
-            aria-invalid={
-              !!fieldErrors.ownerName
-            }
-          />
+      {!pendingValues ? (
+        <>
+          {/* DATOS DEL PROPIETARIO */}
 
-          {fieldErrors.ownerName && (
-            <p className="text-sm text-destructive">
-              {fieldErrors.ownerName}
+          <div className="space-y-4">
+            <div className="grid gap-2">
+              <Label htmlFor="ownerName">
+                Nombre del propietario
+              </Label>
+
+              <Input
+                id="ownerName"
+                name="ownerName"
+                placeholder="Tu nombre"
+                autoComplete="name"
+                required
+                aria-invalid={!!fieldErrors.ownerName}
+              />
+
+              {fieldErrors.ownerName && (
+                <p className="text-sm text-destructive">
+                  {fieldErrors.ownerName}
+                </p>
+              )}
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="phone">
+                Teléfono
+              </Label>
+
+              <Input
+                id="phone"
+                name="phone"
+                type="tel"
+                placeholder="55 1234 5678"
+                autoComplete="tel"
+                required
+                aria-invalid={!!fieldErrors.phone}
+              />
+
+              {fieldErrors.phone && (
+                <p className="text-sm text-destructive">
+                  {fieldErrors.phone}
+                </p>
+              )}
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="email">
+                Correo electrónico (opcional)
+              </Label>
+
+              <Input
+                id="email"
+                name="email"
+                type="email"
+                placeholder="correo@ejemplo.com"
+                autoComplete="email"
+                aria-invalid={!!fieldErrors.email}
+              />
+
+              {fieldErrors.email && (
+                <p className="text-sm text-destructive">
+                  {fieldErrors.email}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* DATOS DEL PACIENTE */}
+
+          <div className="space-y-4">
+            <h3 className="font-medium text-pink-400">
+              Datos del paciente
+            </h3>
+
+            <div className="grid gap-2">
+              <Label htmlFor="petName">
+                Nombre del paciente
+              </Label>
+
+              <Input
+                id="petName"
+                name="petName"
+                placeholder="Ej. Max"
+                required
+                aria-invalid={!!fieldErrors.petName}
+              />
+
+              {fieldErrors.petName && (
+                <p className="text-sm text-destructive">
+                  {fieldErrors.petName}
+                </p>
+              )}
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="petSpecies">
+                Especie
+              </Label>
+
+              <Input
+                id="petSpecies"
+                name="petSpecies"
+                placeholder="Ej. Perro"
+                required
+                aria-invalid={!!fieldErrors.petSpecies}
+              />
+
+              {fieldErrors.petSpecies && (
+                <p className="text-sm text-destructive">
+                  {fieldErrors.petSpecies}
+                </p>
+              )}
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="petAge">
+                Edad
+              </Label>
+
+              <Input
+                id="petAge"
+                name="petAge"
+                placeholder="Ej. 5 años"
+                aria-invalid={!!fieldErrors.petAge}
+              />
+
+              {fieldErrors.petAge && (
+                <p className="text-sm text-destructive">
+                  {fieldErrors.petAge}
+                </p>
+              )}
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="notes">
+                Motivo de consulta
+              </Label>
+
+              <Textarea
+                id="notes"
+                name="notes"
+                placeholder="Motivo de consulta o información adicional"
+                rows={4}
+                aria-invalid={!!fieldErrors.notes}
+              />
+
+              {fieldErrors.notes && (
+                <p className="text-sm text-destructive">
+                  {fieldErrors.notes}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* CONTINUAR */}
+
+          <Button
+            type="submit"
+            className="w-full bg-pink-400 hover:bg-pink-200"
+          >
+            Continuar
+          </Button>
+        </>
+      ) : (
+        /* PASO 2: CONFIRMACION */
+
+        <div className="space-y-5">
+
+          {/* AVISO */}
+
+          <div className="flex items-start gap-3">
+            <span className="text-2xl">📢</span>
+
+            <div>
+              <h3 className="font-semibold text-pink-400">
+                Importante: confirmación de tu cita
+              </h3>
+
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                Todas las citas requieren confirmación
+                previa. Nuestra clínica se pondrá en
+                contacto contigo con anticipación para
+                confirmar tu asistencia.
+              </p>
+            </div>
+          </div>
+
+
+
+          {/* CONTACTO EDITABLE */}
+
+          <div className="space-y-4 rounded-lg border bg-background p-4">
+            <h4 className="text-sm font-semibold">
+              Verifica tus datos de contacto
+            </h4>
+
+            <div className="grid gap-2">
+              <Label htmlFor="confirm-phone">
+                Teléfono
+              </Label>
+
+              <Input
+                id="confirm-phone"
+                type="tel"
+                value={pendingValues.phone}
+                onChange={(event) =>
+                  setPendingValues((previous) =>
+                    previous
+                      ? {
+                          ...previous,
+                          phone: event.target.value,
+                        }
+                      : null
+                  )
+                }
+                aria-invalid={!!fieldErrors.phone}
+              />
+
+              {fieldErrors.phone && (
+                <p className="text-sm text-destructive">
+                  {fieldErrors.phone}
+                </p>
+              )}
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="confirm-email">
+                Correo electrónico (opcional)
+              </Label>
+
+              <Input
+                id="confirm-email"
+                type="email"
+                value={pendingValues.email ?? ""}
+                onChange={(event) =>
+                  setPendingValues((previous) =>
+                    previous
+                      ? {
+                          ...previous,
+                          email:
+                            event.target.value.trim() ||
+                            undefined,
+                        }
+                      : null
+                  )
+                }
+                aria-invalid={!!fieldErrors.email}
+              />
+
+              {fieldErrors.email && (
+                <p className="text-sm text-destructive">
+                  {fieldErrors.email}
+                </p>
+              )}
+            </div>
+
+            <p className="text-xs text-muted-foreground">
+              Te contactaremos a traves de ese numero o correo para confirmar tu cita
             </p>
+          </div>
+
+          {/* ERROR */}
+
+          {error && (
+            <div
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
+            >
+              {error}
+            </div>
           )}
-        </div>
 
-        <div className="grid gap-2">
-          <Label htmlFor="phone">
-            Teléfono
-          </Label>
+          {/* CONFIRMAR */}
 
-          <Input
-            id="phone"
-            name="phone"
-            type="tel"
-            placeholder="55 1234 5678"
-            autoComplete="tel"
-            required
-            aria-invalid={
-              !!fieldErrors.phone
+          <Button
+            type="button"
+            onClick={confirmBooking}
+            disabled={
+              pending ||
+              pendingValues.phone.trim().length < 10
             }
-          />
-
-          {fieldErrors.phone && (
-            <p className="text-sm text-destructive">
-              Ingresa un teléfono válido
-              de al menos 10 caracteres.
-            </p>
-          )}
+            className="w-full bg-pink-400 hover:bg-pink-300"
+          >
+            {pending
+              ? "Confirmando cita..."
+              : "Confirmar y agendar cita"}
+          </Button>
         </div>
-
-        <div className="grid gap-2">
-          <Label htmlFor="email">
-            Correo electrónico (opcional)
-          </Label>
-
-          <Input
-            id="email"
-            name="email"
-            type="email"
-            placeholder="correo@ejemplo.com"
-            autoComplete="email"
-            aria-invalid={
-              !!fieldErrors.email
-            }
-          />
-
-          {fieldErrors.email && (
-            <p className="text-sm text-destructive">
-              {fieldErrors.email}
-            </p>
-          )}
-        </div>
-      </div>
-
-      <div className="space-y-4">
-        <div>
-          <h3 className="font-medium text-pink-400">
-            Datos del paciente
-          </h3>
-        </div>
-
-        <div className="grid gap-2">
-          <Label htmlFor="petName">
-            Nombre del paciente
-          </Label>
-
-          <Input
-            id="petName"
-            name="petName"
-            placeholder="Ej. Max"
-            required
-            aria-invalid={
-              !!fieldErrors.petName
-            }
-          />
-
-          {fieldErrors.petName && (
-            <p className="text-sm text-destructive">
-              {fieldErrors.petName}
-            </p>
-          )}
-        </div>
-          <div className="grid gap-2">
-          <Label htmlFor="petSpecies">
-            Especie
-          </Label>
-
-          <Input
-            id="petSpecies"
-            name="petSpecies"
-            placeholder="Ej. Perro"
-            required
-            aria-invalid={
-              !!fieldErrors.petSpecies
-            }
-          />
-
-          {fieldErrors.petSpecies && (
-            <p className="text-sm text-destructive">
-              {fieldErrors.petSpecies}
-            </p>
-          )}
-        </div>
-          <div className="grid gap-2">
-          <Label htmlFor="petAge">
-            Edad
-          </Label>
-
-          <Input
-            id="petAge"
-            name="petAge"
-            placeholder="Ej. 5 años"
-                        aria-invalid={
-              !!fieldErrors.petAge
-            }
-          />
-
-          {fieldErrors.petAge && (
-            <p className="text-sm text-destructive">
-              {fieldErrors.petAge}
-            </p>
-          )}
-        </div>
-
-        <div className="grid gap-2">
-          <Label htmlFor="notes">
-            Motivo de consulta
-          </Label>
-
-          <Textarea
-            id="notes"
-            name="notes"
-            placeholder="Motivo de consulta o informacion adicional"
-            rows={4}
-            aria-invalid={
-              !!fieldErrors.notes
-            }
-          />
-
-          {fieldErrors.notes && (
-            <p className="text-sm text-destructive">
-              {fieldErrors.notes}
-            </p>
-          )}
-        </div>
-      </div>
-
-      <Button
-        type="submit"
-        className="w-full bg-pink-400 hover:bg-pink-200"
-        disabled={pending}
-      >
-        {pending
-          ? "Reservando..."
-          : "Reservar cita"}
-      </Button>
+      )}
     </form>
   );
 }
