@@ -158,3 +158,68 @@
     opacity: 0.08;
   }
 }
+
+/* Pegar al FINAL de app/globals.css */
+
+html {
+  scroll-behavior: smooth;
+}
+
+/* Entrada del hero: una sola secuencia al cargar */
+@keyframes hero-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.hero-seq > * {
+  opacity: 0;
+  animation: hero-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  /* --hero-delay deja espacio para tu IntroAnimation (ajústalo a su duración) */
+  animation-delay: calc(var(--hero-delay, 0ms) + var(--i, 0) * 90ms);
+}
+
+@keyframes logo-in {
+  from { opacity: 0; transform: scale(0.92) rotate(-2deg); }
+  to   { opacity: 1; transform: scale(1) rotate(0); }
+}
+
+.logo-in {
+  opacity: 0;
+  animation: logo-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation-delay: calc(var(--hero-delay, 0ms) + 200ms);
+}
+
+@keyframes float-y {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-8px); }
+}
+
+.float-slow { animation: float-y 6s ease-in-out infinite; }
+
+/* Manchas de color de fondo con deriva lenta */
+@keyframes drift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50%      { transform: translate(18px, -14px) scale(1.06); }
+}
+
+.drift { animation: drift 14s ease-in-out infinite; }
+.drift-slow { animation: drift 18s ease-in-out 2s infinite reverse; }
+
+/* Revelado al hacer scroll */
+.reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--delay, 0ms);
+}
+.reveal.is-visible { opacity: 1; transform: translateY(0); }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .hero-seq > *, .logo-in, .reveal {
+    opacity: 1; transform: none; animation: none; transition: none;
+  }
+  .float-slow, .drift, .drift-slow { animation: none; }
+}
